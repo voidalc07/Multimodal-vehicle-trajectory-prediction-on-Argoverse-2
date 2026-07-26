@@ -1,6 +1,6 @@
 # AV2 Multimodal Trajectory Prediction
 
-This project predicts a focal agent's next 6 s from 5 s of agent history and HD-map lane centrelines. Inputs are translated and rotated into the focal agent's frame, encoded with masked MLP pools for agents and polylines, fused by a three-layer Transformer, and decoded into six cumulative-offset trajectories with mode probabilities. Training uses a detached winner-takes-all regression target plus mode classification; all data are fixed padded tensors backed by packed NumPy memmaps.
+This project predicts a focal agent's next 6 s from 5 s of agent history and HD-map lane centrelines. Inputs are translated and rotated into the focal agent's frame, encoded with masked MLP pools for agents and polylines, fused by a three-layer Transformer, and decoded into six cumulative-offset trajectories with mode probabilities. The model has 365,910 trainable parameters. Training uses a detached winner-takes-all regression target plus mode classification; all data are fixed padded tensors backed by packed NumPy memmaps.
 
 ## Validation results
 
@@ -59,6 +59,35 @@ This run trains on 20,000 AV2 scenarios and evaluates on 5,000 validation scenar
 ## Debugging notes
 
 The overfit gate originally used a constant learning rate and exposed an optimizer-noise floor rather than a model defect: `3e-4 → 0.108 m`, `3e-5 → 0.031 m`, `3e-6 → 0.0012 m`, while cosine decay reached `0.0007 m` on the one-sample diagnostic. The fix was to the test schedule: its default now mirrors training with cosine decay from `3e-4` to zero, while retaining the `0.1 m` threshold, classification term, and weight decay.
+
+## Correctness gates
+
+18 CPU tests (`pytest tests/`). Beyond shape and NaN checks, the suite pins down failures that are silent in the loss curve:
+
+- **Mask integrity** — masked positions overwritten with garbage; output must be unchanged. Catches inverted `key_padding_mask` polarity, which trains without error while attending only to padding.
+- **Map sensitivity** — perturbing unmasked map polylines must change the output. Every other test here passes just as happily if the model ignores the map entirely.
+- **Permutation invariance** — over non-focal agents and over map polylines.
+- **Detached WTA index** — no gradient may flow through mode selection. Without this the six modes collapse onto one trajectory.
+- **Geometry round-trip** — `denormalize(normalize(x)) == x` on real scenarios.
+- **Overfit gate** — 8 samples to minADE < 0.1 m.
+
+## Reproducing
+
+```bash
+python3.11 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+# Data (~6.5 GB for 20k train + 5k val)
+brew install s5cmd
+bash scripts/download.sh
+
+python src/preprocess.py --split train --limit 20000 --out data/proc/train
+python src/preprocess.py --split val   --limit 5000  --out data/proc/val
+
+PYTORCH_ENABLE_MPS_FALLBACK=1 python -B src/train.py --device mps --name v1
+```
+
+`scripts/download.sh` selects the first 20,000 train and 5,000 validation scenario IDs in stable order from Argoverse's public S3 bucket. It needs no AWS account, but you should read and accept the AV2 data terms before downloading.
 
 ## Commands
 
