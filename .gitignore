@@ -1,2 +1,7 @@
 .venv/
 data/
+runs/*
+!runs/v1/
+runs/v1/*
+!runs/v1/checkpoint_epoch_037.pt
+!runs/v1/metrics.csv

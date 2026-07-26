@@ -26,6 +26,9 @@ N_HEADS     = 4
 BATCH       = 16
 LR          = 3e-4
 EPOCHS      = 40
+OBJECT_TYPES = ["vehicle", "pedestrian", "motorcyclist", "cyclist", "bus",
+                "static", "background", "construction", "riderless_bicycle", "unknown"]
+# Fixed vocabulary. Never derive from the data. Unseen type -> index of "unknown".
 ```
 
 ## Stage 1 — Preprocessing to a memmap
@@ -45,9 +48,9 @@ background, construction, riderless_bicycle, unknown`.
 ### Expected map JSON (VERIFY FIRST)
 
 Top-level keys include `lane_segments`, `pedestrian_crossings`, `drivable_areas`.
-Each lane segment has `left_lane_boundary` and `right_lane_boundary`, each a list of
-`{"x": ..., "y": ..., "z": ...}`. Centreline = resample both boundaries to `POLY_LEN`
-points by arc length, then take the midpoint pairwise.
+Each lane segment has a precomputed `centerline` (list of `{x,y,z}`) — use it directly.
+Resample to `POLY_LEN` points by arc length. Do NOT derive the centreline from the
+left/right boundaries. Drop the z coordinate.
 
 ### Agent-centric normalisation
 
@@ -72,6 +75,7 @@ world frame for visualisation.
 | `fut_mask` | `[N, 60]` | bool | True where future is observed |
 | `origin` | `[N, 2]` | f32 | world-frame origin |
 | `theta` | `[N]` | f32 | world-frame rotation |
+| `focal_in_intersection` | `[N]` | bool | is_intersection of the lane segment nearest the focal agent at t=49 |
 
 Selection rules:
 - Agents: keep the focal track at index 0. Then all other tracks with a valid
